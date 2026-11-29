@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { TrackPoint, VesselLatest } from './positions.model.js';
 import type { PositionsRepository } from './positions.repository.js';
+import { GRID_MAX_CELLS } from './latest-grid.js';
 import { PositionsService, TRACK_MAX_POINTS } from './positions.service.js';
 
 const T0 = Date.UTC(2026, 10, 22, 0, 0, 0);
@@ -177,5 +178,59 @@ describe('PositionsService.pairTrack', () => {
     });
     expect(repo.rawTrack).toHaveBeenCalledTimes(2);
     expect(tracks.map((track) => track.simplifyM)).toEqual([null, null]);
+  });
+});
+
+describe('PositionsService.latestGrid', () => {
+  function gridRepository(cells: number) {
+    const latestGrid = vi.fn((filter: { maxCells: number }) =>
+      Promise.resolve({
+        total: cells * 3,
+        cells: Array.from(
+          { length: Math.min(cells, filter.maxCells + 1) },
+          (_, i) => ({
+            count: 3,
+            lat: -7 + i * 1e-3,
+            lon: 112 + i * 1e-3,
+            mmsi: 525000000 + i,
+          }),
+        ),
+      }),
+    );
+    return {
+      latestGrid,
+      service: new PositionsService({
+        latestGrid,
+      } as unknown as PositionsRepository),
+    };
+  }
+
+  it('answers every cell up to GRID_MAX_CELLS, with the default window and cell size', async () => {
+    const { latestGrid, service } = gridRepository(2);
+    const now = new Date(T0);
+    const grid = await service.latestGrid(
+      { bbox: [105, -8, 115, -3], since: undefined, cellKm: undefined },
+      now,
+    );
+    expect(grid).toMatchObject({ cellKm: 17.3, total: 6, truncated: false });
+    expect(grid.cells).toHaveLength(2);
+    expect(latestGrid).toHaveBeenCalledWith(
+      expect.objectContaining({
+        since: new Date(T0 - 86_400_000),
+        maxCells: GRID_MAX_CELLS,
+      }),
+    );
+  });
+
+  it('keeps the fullest GRID_MAX_CELLS cells and says it truncated, total still counts every vessel', async () => {
+    const { service } = gridRepository(GRID_MAX_CELLS + 5);
+    const grid = await service.latestGrid({
+      bbox: undefined,
+      since: undefined,
+      cellKm: 1,
+    });
+    expect(grid.truncated).toBe(true);
+    expect(grid.cells).toHaveLength(GRID_MAX_CELLS);
+    expect(grid.total).toBe((GRID_MAX_CELLS + 5) * 3);
   });
 });

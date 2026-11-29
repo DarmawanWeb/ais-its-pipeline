@@ -10,6 +10,30 @@ export interface VesselIdentity {
   readonly typeCode: string | null;
 }
 
+/** One non-empty cell of `GET /ais/latest/grid`. */
+export interface LatestGridCell {
+  /** Vessels whose latest position lies in the cell. */
+  readonly count: number;
+  /** Mean position of those vessels. */
+  readonly lat: number;
+  readonly lon: number;
+  /** The most recently seen of them. */
+  readonly mmsi: number;
+}
+
+/** The latest positions of an area counted per grid cell. */
+export interface LatestGrid {
+  readonly cellKm: number;
+  readonly latStep: number;
+  readonly lonStep: number;
+  /** Vessels counted: every match, also those of cells left out. */
+  readonly total: number;
+  /** More cells were not empty than the answer holds (the fullest are kept). */
+  readonly truncated: boolean;
+  /** Fullest first. */
+  readonly cells: readonly LatestGridCell[];
+}
+
 /** The latest position of a vessel (query side). */
 export interface VesselLatest {
   readonly mmsi: number;

@@ -24,6 +24,11 @@ import {
   type ValidationOptions,
 } from 'class-validator';
 
+import {
+  GRID_DEFAULT_CELLS_ACROSS,
+  GRID_MAX_CELL_KM,
+  GRID_MIN_CELL_KM,
+} from '../latest-grid.js';
 import type { TrackResolution } from '../positions.model.js';
 import {
   LATEST_DEFAULT_LIMIT,
@@ -112,6 +117,31 @@ export class LatestQueryDto extends BBoxQueryDto {
   @ArrayMaxSize(LATEST_MAX_MMSIS)
   @IsMmsi({ each: true })
   readonly mmsi?: number[];
+}
+
+/** `GET /ais/latest/grid?bbox&since&cellKm`. */
+export class LatestGridQueryDto extends BBoxQueryDto {
+  @ApiPropertyOptional({
+    format: 'date-time',
+    description:
+      'Only vessels whose latest position is at or after this time (default: 24 h ago)',
+  })
+  @IsOptional()
+  @IsISO8601(ISO_8601)
+  readonly since?: string;
+
+  @ApiPropertyOptional({
+    minimum: GRID_MIN_CELL_KM,
+    maximum: GRID_MAX_CELL_KM,
+    description: `Edge of a grid cell [km], square at the centre latitude of \`bbox\` (default: the longer side of the area over ${String(GRID_DEFAULT_CELLS_ACROSS)}, rounded to 0.1 km)`,
+    example: 25,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(GRID_MIN_CELL_KM)
+  @Max(GRID_MAX_CELL_KM)
+  readonly cellKm?: number;
 }
 
 /** `?from&to&resolution&simplify` of the track endpoints (default last 24 h). */

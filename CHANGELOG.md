@@ -6,6 +6,40 @@ All notable changes to `ais-its-pipeline` are documented in this file. The forma
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-29
+
+Upgrade to `@darmawanweb/ais-its-contracts` 0.4.1 and `@darmawanweb/ais-its-nest` 0.3.1 (kit
+patch K1–K9): an active processor cut off from NATS or paused gives its pin up; a grid aggregate
+of the latest positions for the map at low zoom. **Rolling update from 0.2.0**: no migration; 0.2.0
+and 0.2.1 processors share the durable `ais-processor`; `GET /ais/latest/grid` answers `404` on
+0.2.0 replicas until the rollout ends.
+
+### Added
+
+- `GET /api/v2/ais/latest/grid?bbox&since&cellKm` (`ais:read`, API keys with `ais:read`): every
+  vessel whose latest position matches `bbox` / `since` (default 24 h) counted per cell of a global
+  grid of about `cellKm` km (0.1–1000; default the longer side of the area over 64) →
+  `{ cellKm, latStep, lonStep, total, truncated, cells: [{ lat, lon, count, mmsi }] }` (mean
+  position, count and the most recently seen MMSI per cell, fullest first). No `limit`: dense
+  viewports at low zoom can be drawn as clusters where `GET /ais/latest` (≤ 50 000 rows) is
+  truncated. At most 10 000 cells are answered (`truncated`, `X-Truncated: true` beyond; `total`
+  still counts every vessel). Found by the central integration (the live map could only show a
+  "zoom in" hint).
+
+### Changed
+
+- Dependencies: `@darmawanweb/ais-its-contracts` `^0.4.1` and `@darmawanweb/ais-its-nest`
+  `^0.3.1` (one copy of each). The exclusive `ais-processor` consumer now gives its pin up after
+  `pinContactTimeoutMs(30 000)` = 15 s without server contact (`contact_lost`) or after a pause of
+  the process (`paused`, the buffered reports handed back), so a replica cut off from NATS no
+  longer processes on stale state while the server pins the standby; new metric
+  `aisits_events_consumer_deactivations_total{consumer,reason}` and
+  `aisits_events_consumed_total{outcome="returned"}`. The startup line names the bound. No code
+  in this repository switches on the transition reason (`RawReportConsumer` only implements
+  `onConsumerActivated`). `SIGTERM` while NATS does not answer ends within `SHUTDOWN_TIMEOUT_MS`
+  (`NATS drain did not finish within … ms`). `openapi.ingestor.json` carries the kit's sentence for
+  `@RequirePlatformAdmin()` routes (K4).
+
 ### Fixed
 
 - Platform-administrator answers follow spec §5: `GET /api/v2/ingest/status` uses the kit's
@@ -13,6 +47,14 @@ All notable changes to `ais-its-pipeline` are documented in this file. The forma
   platform administrators posting `POST /api/v2/ingest/ais` get `403 PLATFORM_ADMIN_REQUIRED`
   instead of the generic `403 FORBIDDEN` (found by the central end-to-end suite). API keys keep
   `401 INVALID_API_KEY` / `403 INSUFFICIENT_SCOPE`.
+
+### Verified
+
+- HA: `test/exclusive-consumer.int.test.ts` (idle pin, TTL reconciliation, graceful handover)
+  passes on kit 0.3.1, and the new `test/exclusive-contact-loss.int.test.ts` holds the active
+  processor's TCP link to NATS: it deactivates with `contact_lost` after ~15 s, the standby
+  records the reports once the server moved the pin, and every report is recorded exactly once
+  (also after the link is back).
 
 ## [0.2.0] - 2026-11-22
 
@@ -187,4 +229,6 @@ one repository and image, two processes.
   (`openapi.ingestor.json`, `openapi.processor.json`), Docker image (default command: processor;
   test-only peers of the kit kept out of the production dependencies), CI and release workflows.
 
+[0.2.1]: https://github.com/DarmawanWeb/ais-its-pipeline/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/DarmawanWeb/ais-its-pipeline/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/DarmawanWeb/ais-its-pipeline/releases/tag/v0.1.0
