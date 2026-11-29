@@ -8,7 +8,11 @@ import { Injectable } from '@nestjs/common';
 import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 
 import * as schema from '../db/schema.js';
-import type { TrackPoint, VesselLatest } from './positions.model.js';
+import type {
+  LatestGridCell,
+  TrackPoint,
+  VesselLatest,
+} from './positions.model.js';
 
 const { positions, positions1m, vesselLatest, vesselRefs } = schema;
 
@@ -20,6 +24,16 @@ export interface LatestFilter {
   /** Only these vessels (`undefined` = all). */
   readonly mmsis?: readonly number[] | undefined;
   readonly limit: number;
+}
+
+/** Filters of {@link PositionsRepository.latestGrid}. */
+export interface LatestGridFilter {
+  readonly bbox: BBox | undefined;
+  readonly since: Date;
+  readonly latStep: number;
+  readonly lonStep: number;
+  /** Cells read beyond this one tell the answer is truncated: `maxCells + 1` are read. */
+  readonly maxCells: number;
 }
 
 /** A time range of one vessel, with a row limit. */
@@ -112,6 +126,62 @@ export class PositionsRepository {
       .orderBy(desc(vesselLatest.time))
       .limit(filter.limit);
     return rows.map(toLatest);
+  }
+
+  /**
+   * Latest positions counted per cell of a `latStep` × `lonStep` degree grid
+   * (cell = `floor(lon / lonStep)`, `floor(lat / latStep)`): the mean
+   * position of the cell's vessels and its most recently seen MMSI, the
+   * fullest `maxCells + 1` cells first, and the number of vessels counted
+   * over all cells.
+   */
+  async latestGrid(
+    filter: LatestGridFilter,
+  ): Promise<{ cells: LatestGridCell[]; total: number }> {
+    const conditions = and(
+      gte(vesselLatest.time, filter.since),
+      filter.bbox === undefined
+        ? undefined
+        : geographyIntersectsBBox(vesselLatest.geom, filter.bbox),
+    );
+    // node-postgres hands bigint and numeric results over as strings.
+    const { rows } = await this.db.execute<{
+      count: number | string;
+      lat: number | string;
+      lon: number | string;
+      mmsi: number | string;
+      total: number | string;
+    }>(sql`
+      WITH cells AS (
+        SELECT count(*)::integer AS count,
+               avg(cell.lat)::float8 AS lat,
+               avg(cell.lon)::float8 AS lon,
+               (array_agg(cell.mmsi ORDER BY cell.time DESC, cell.mmsi))[1] AS mmsi
+        FROM (
+          SELECT ${vesselLatest.mmsi} AS mmsi, ${vesselLatest.time} AS time,
+                 ${vesselLatest.lat} AS lat, ${vesselLatest.lon} AS lon,
+                 floor(${vesselLatest.lon} / ${filter.lonStep}::float8) AS gx,
+                 floor(${vesselLatest.lat} / ${filter.latStep}::float8) AS gy
+          FROM ${vesselLatest}
+          WHERE ${conditions ?? sql`true`}
+        ) AS cell
+        GROUP BY cell.gx, cell.gy
+      )
+      SELECT count, lat, lon, mmsi, sum(count) OVER ()::bigint AS total
+      FROM cells
+      ORDER BY count DESC, mmsi
+      LIMIT ${filter.maxCells + 1}`);
+    const total = rows[0] === undefined ? 0 : Number(rows[0].total);
+    // The total of the cells read covers every cell: the window runs before LIMIT.
+    return {
+      total,
+      cells: rows.map((row) => ({
+        count: Number(row.count),
+        lat: Number(row.lat),
+        lon: Number(row.lon),
+        mmsi: Number(row.mmsi),
+      })),
+    };
   }
 
   async latestOf(mmsi: number): Promise<VesselLatest | null> {

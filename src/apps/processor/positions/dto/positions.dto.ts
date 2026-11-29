@@ -2,6 +2,8 @@ import { AIS_SOURCES } from '@darmawanweb/ais-its-contracts/domain';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 import type {
+  LatestGrid,
+  LatestGridCell,
   Track,
   TrackPoint,
   VesselIdentity,
@@ -212,5 +214,92 @@ export class PairTrackDto {
     this.from = from.toISOString();
     this.to = to.toISOString();
     this.tracks = tracks.map((track) => new TrackDto(track));
+  }
+}
+
+/** A non-empty cell of `GET /ais/latest/grid`. */
+export class LatestGridCellDto {
+  @ApiProperty({
+    description: 'Mean latitude of the vessels in the cell',
+    example: -7.2,
+  })
+  readonly lat: number;
+
+  @ApiProperty({
+    description: 'Mean longitude of the vessels in the cell',
+    example: 112.73,
+  })
+  readonly lon: number;
+
+  @ApiProperty({
+    minimum: 1,
+    description: 'Vessels whose latest position lies in the cell',
+    example: 42,
+  })
+  readonly count: number;
+
+  @ApiProperty({
+    description: 'The most recently seen vessel of the cell (a sample)',
+    example: 525005223,
+  })
+  readonly mmsi: number;
+
+  constructor(cell: LatestGridCell) {
+    this.lat = cell.lat;
+    this.lon = cell.lon;
+    this.count = cell.count;
+    this.mmsi = cell.mmsi;
+  }
+}
+
+/** `GET /ais/latest/grid`: the latest positions of an area counted per grid cell. */
+export class LatestGridDto {
+  @ApiProperty({
+    description:
+      'Cell edge used [km]: the requested one, or the default for the area',
+    example: 25,
+  })
+  readonly cellKm: number;
+
+  @ApiProperty({
+    description:
+      'Cell height [deg]: cells are `floor(lat / latStep)` rows of a global grid',
+    example: 0.2246,
+  })
+  readonly latStep: number;
+
+  @ApiProperty({
+    description:
+      'Cell width [deg] (widens with the centre latitude of bbox): `floor(lon / lonStep)` columns',
+    example: 0.2263,
+  })
+  readonly lonStep: number;
+
+  @ApiProperty({
+    minimum: 0,
+    description:
+      'Vessels counted: every match, also those of cells left out when truncated',
+  })
+  readonly total: number;
+
+  @ApiProperty({
+    description:
+      'More cells were not empty than the answer holds (10 000, the fullest are kept): raise cellKm or narrow bbox',
+  })
+  readonly truncated: boolean;
+
+  @ApiProperty({
+    type: [LatestGridCellDto],
+    description: 'Non-empty cells, fullest first',
+  })
+  readonly cells: LatestGridCellDto[];
+
+  constructor(grid: LatestGrid) {
+    this.cellKm = grid.cellKm;
+    this.latStep = grid.latStep;
+    this.lonStep = grid.lonStep;
+    this.total = grid.total;
+    this.truncated = grid.truncated;
+    this.cells = grid.cells.map((cell) => new LatestGridCellDto(cell));
   }
 }

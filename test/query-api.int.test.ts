@@ -194,6 +194,74 @@ describe('processor: AIS query API', () => {
     }
   });
 
+  it('GET /ais/latest/grid: every matching vessel counted per cell, without a limit', async () => {
+    interface Grid {
+      cellKm: number;
+      latStep: number;
+      lonStep: number;
+      total: number;
+      truncated: boolean;
+      cells: { lat: number; lon: number; count: number; mmsi: number }[];
+    }
+    expect((await get('/api/v2/ais/latest/grid', {})).statusCode).toBe(401);
+    // Default: the last 24 h, about 64 cells across the world (626.2 km).
+    const recent = await get('/api/v2/ais/latest/grid');
+    expect(recent.statusCode, recent.body).toBe(200);
+    expect(recent.headers['x-truncated']).toBe('false');
+    const byDefault = recent.json<Grid>();
+    expect(byDefault).toMatchObject({
+      cellKm: 626.2,
+      total: 2,
+      truncated: false,
+    });
+    expect(byDefault.latStep).toBeCloseTo(626.2 / 111.32, 9);
+    expect(byDefault.cells.map((cell) => cell.count)).toEqual([1, 1]);
+    expect(byDefault.cells.map((cell) => cell.mmsi).sort()).toEqual(
+      [BATAM, TRACKED].sort(),
+    );
+
+    // 8.9° cells (990.748 km) over 3 days: STALE (106.85° E) and TRACKED
+    // (112.8° E) share the column [106.8°, 115.7°), BATAM (104° E) does not;
+    // the shared cell's sample is the more recently seen vessel, its position
+    // the mean of both; the fullest cell comes first.
+    const since = new Date(now - 3 * 86_400_000).toISOString();
+    const coarse = (
+      await get(`/api/v2/ais/latest/grid?since=${since}&cellKm=990.748`)
+    ).json<Grid>();
+    expect(coarse).toMatchObject({ cellKm: 990.748, total: 3 });
+    expect(coarse.cells.map((cell) => [cell.count, cell.mmsi])).toEqual([
+      [2, TRACKED],
+      [1, BATAM],
+    ]);
+    const [javaSea] = coarse.cells;
+    const tracked = (
+      await get(`/api/v2/ais/vessels/${String(TRACKED)}/latest`)
+    ).json<{ lat: number; lon: number }>();
+    expect(javaSea?.lat).toBeCloseTo((tracked.lat + -6.1) / 2, 6);
+    expect(javaSea?.lon).toBeCloseTo((tracked.lon + 106.85) / 2, 6);
+
+    // bbox filters like GET /ais/latest, and sizes the default cells.
+    const inBatam = (
+      await get('/api/v2/ais/latest/grid?bbox=103.5,0.5,104.5,1.5')
+    ).json<Grid>();
+    expect(inBatam).toMatchObject({
+      cellKm: 1.7,
+      total: 1,
+      cells: [{ count: 1, mmsi: BATAM }],
+    });
+
+    for (const query of [
+      'cellKm=0.05',
+      'cellKm=1001',
+      'cellKm=abc',
+      'since=yesterday',
+    ]) {
+      const invalid = await get(`/api/v2/ais/latest/grid?${query}`);
+      expect(invalid.statusCode, query).toBe(400);
+      expect(invalid.json()).toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+  });
+
   it('GET /ais/vessels/:mmsi/latest: the latest position, 404 problem details for an unknown vessel', async () => {
     const latest = await get(`/api/v2/ais/vessels/${BATAM}/latest`);
     expect(latest.json()).toMatchObject({
@@ -538,6 +606,7 @@ describe('processor: AIS query API', () => {
     expect(Object.keys(document.paths).sort()).toEqual(
       [
         '/api/v2/ais/latest',
+        '/api/v2/ais/latest/grid',
         '/api/v2/ais/methodology',
         '/api/v2/ais/pairs/track',
         '/api/v2/ais/stats',

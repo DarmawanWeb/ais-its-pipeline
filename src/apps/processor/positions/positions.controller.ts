@@ -17,11 +17,13 @@ import {
 import type { FastifyReply } from 'fastify';
 
 import {
+  LatestGridQueryDto,
   LatestQueryDto,
   PairTrackQueryDto,
   TrackQueryDto,
 } from './dto/positions-query.dto.js';
 import {
+  LatestGridDto,
   PairTrackDto,
   TrackDto,
   VesselLatestDto,
@@ -79,6 +81,40 @@ export class PositionsController {
     });
     reply.header(TRUNCATED_HEADER, String(latest.truncated));
     return latest.vessels.map((position) => new VesselLatestDto(position));
+  }
+
+  @Get('latest/grid')
+  @ApiOperation({
+    summary:
+      'Latest positions counted per grid cell (map overview at low zoom)',
+    description:
+      'Every vessel whose latest position is at or after `since` (default 24 h ago) inside `bbox` is counted in a cell of about ' +
+      '`cellKm` × `cellKm` (default: about 64 cells across the area): no `limit`, so dense areas can be drawn as clusters where ' +
+      '`GET /ais/latest` would be truncated. Cells belong to a global grid of `latStep` × `lonStep` degrees (the width follows the ' +
+      'centre latitude of `bbox`) and carry the mean position of their vessels, their count and one MMSI (the most recently seen), ' +
+      'fullest first. At most 10 000 cells are answered (`truncated` and `X-Truncated: true` beyond; `total` still counts every vessel).',
+  })
+  @ApiOkResponse({
+    type: LatestGridDto,
+    headers: {
+      [TRUNCATED_HEADER]: {
+        description:
+          '`true` when more cells were not empty than the answer holds (the fullest are kept), else `false`',
+        schema: { type: 'string', enum: ['true', 'false'] },
+      },
+    },
+  })
+  async latestGrid(
+    @Query() query: LatestGridQueryDto,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<LatestGridDto> {
+    const grid = await this.positions.latestGrid({
+      bbox: bboxOf(query),
+      since: query.since === undefined ? undefined : new Date(query.since),
+      cellKm: query.cellKm,
+    });
+    reply.header(TRUNCATED_HEADER, String(grid.truncated));
+    return new LatestGridDto(grid);
   }
 
   @Get('vessels/:mmsi/latest')

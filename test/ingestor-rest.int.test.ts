@@ -109,7 +109,7 @@ describe('ingestor: POST /api/v2/ingest/ais and GET /api/v2/ingest/status', () =
       payload: message,
     });
     expect(viewer.statusCode).toBe(403);
-    expect(viewer.json()).toMatchObject({ code: 'FORBIDDEN' });
+    expect(viewer.json()).toMatchObject({ code: 'PLATFORM_ADMIN_REQUIRED' });
   });
 
   it('normalizes a legacy message (position time = timestamp − utc) and publishes it with Nats-Msg-Id <mmsi>:<positionTime>:<source>', async () => {
@@ -352,6 +352,7 @@ describe('ingestor: POST /api/v2/ingest/ais and GET /api/v2/ingest/status', () =
       headers: await auth.bearer({ roles: ['org_admin'] }),
     });
     expect(viewer.statusCode).toBe(403);
+    expect(viewer.json()).toMatchObject({ code: 'PLATFORM_ADMIN_REQUIRED' });
 
     const response = await ingestor.app.inject({
       url: STATUS_URL,

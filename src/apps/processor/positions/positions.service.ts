@@ -3,7 +3,9 @@ import { Injectable } from '@nestjs/common';
 
 import { simplifyTrack } from '../../../shared/domain/simplify.js';
 import { AisPositionNotFoundError } from './errors.js';
+import { GRID_MAX_CELLS, gridSteps } from './latest-grid.js';
 import type {
+  LatestGrid,
   Track,
   TrackPoint,
   TrackResolution,
@@ -95,6 +97,40 @@ export class PositionsService {
     return {
       vessels: rows.length > query.limit ? rows.slice(0, query.limit) : rows,
       truncated: rows.length > query.limit,
+    };
+  }
+
+  /**
+   * The latest positions seen since `since` (default 24 h) inside `bbox`,
+   * counted per cell of about `cellKm` × `cellKm` ({@link gridSteps}; by
+   * default about 64 cells across the area): every matching vessel is
+   * counted, however many, so a map can draw dense areas at low zoom without
+   * `GET /ais/latest`'s `limit`. At most {@link GRID_MAX_CELLS} cells (the
+   * fullest) are answered; `truncated` tells when more were not empty.
+   */
+  async latestGrid(
+    query: {
+      bbox: BBox | undefined;
+      since: Date | undefined;
+      cellKm: number | undefined;
+    },
+    now: Date = new Date(),
+  ): Promise<LatestGrid> {
+    const { cellKm, latStep, lonStep } = gridSteps(query.bbox, query.cellKm);
+    const { cells, total } = await this.repository.latestGrid({
+      bbox: query.bbox,
+      since: query.since ?? new Date(now.getTime() - LATEST_DEFAULT_WINDOW_MS),
+      latStep,
+      lonStep,
+      maxCells: GRID_MAX_CELLS,
+    });
+    return {
+      cellKm,
+      latStep,
+      lonStep,
+      total,
+      truncated: cells.length > GRID_MAX_CELLS,
+      cells: cells.slice(0, GRID_MAX_CELLS),
     };
   }
 

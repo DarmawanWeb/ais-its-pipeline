@@ -96,7 +96,7 @@
             }
           },
           "403": {
-            "description": "Not a platform administrator"
+            "description": "Not a platform administrator (`PLATFORM_ADMIN_REQUIRED`)"
           },
           "default": {
             "description": "Problem details (RFC 9457)",
@@ -112,14 +112,18 @@
         "summary": "Upstream connection states, pusher connections and rates (platform administrators)",
         "tags": [
           "ingest"
-        ]
+        ],
+        "x-required-roles": [
+          "super_admin"
+        ],
+        "description": "Requires a platform administrator (super_admin); other users get 403 PLATFORM_ADMIN_REQUIRED, and API keys are not accepted on this route (401 INVALID_API_KEY)."
       }
     }
   },
   "info": {
     "title": "AIS Maritime Intelligence — AIS ITS Pipeline: ingestor",
     "description": "AIS ingestion (spec §13.2): REST and socket.io (`/api/v2/ingest/socket`, event `ais:data`, handshake `auth: { apiKey }` with scope `ais:ingest`) pushers and the upstream feeds, normalized into `ais.raw.received.v1` (stream AIS_RAW).",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "contact": {}
   },
   "tags": [
