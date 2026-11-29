@@ -148,12 +148,30 @@ describe('outbox: 0004 upgrade of a populated kit 0.2 table and per-vessel relay
       'UPDATE outbox SET published_at = now() WHERE id = ANY($1::uuid[])',
       [published],
     );
-    const pending = [
-      await enqueue(FAILING, 10),
-      await enqueue(HEALTHY, 10),
-      await enqueue(FAILING, 20),
-      await enqueue(HEALTHY, 20),
-    ];
+    const enqueuedAt = Date.now();
+    const failing10 = await enqueue(FAILING, 10);
+    const healthy10 = await enqueue(HEALTHY, 10);
+    const failing20 = await enqueue(FAILING, 20);
+    const healthy20 = await enqueue(HEALTHY, 20);
+    const pending = [failing10, healthy10, failing20, healthy20];
+    // The 0.2 relay publishes in (created_at, id) order, and created_at is the
+    // envelope time of enqueueEvent, in whole milliseconds: rows enqueued in
+    // one millisecond (one batch, a fast database) go by id, not by insertion.
+    // Pin the times instead of depending on how fast the enqueues above ran:
+    // failing10 a millisecond before healthy10 (whose id sorts first), and
+    // failing20 and healthy20 in one millisecond (healthy20's id sorts first).
+    await pool.query(
+      `UPDATE outbox AS o SET created_at = v.created_at
+         FROM unnest($1::uuid[], $2::timestamptz[]) AS v(id, created_at)
+        WHERE o.id = v.id`,
+      [pending, [0, 1, 2, 2].map((ms) => new Date(enqueuedAt + ms))],
+    );
+    const relayOrder = [failing10, healthy10, healthy20, failing20];
+    const order02 = await pool.query<{ id: string }>(
+      `SELECT id FROM outbox WHERE published_at IS NULL AND failed_at IS NULL
+        ORDER BY created_at, id`,
+    );
+    expect(order02.rows.map((row) => row.id)).toEqual(relayOrder);
     const columns = await pool.query<{ column_name: string }>(
       `SELECT column_name FROM information_schema.columns
         WHERE table_schema = 'ais' AND table_name = 'outbox' AND column_name IN ('seq', 'next_attempt_at')`,
@@ -173,7 +191,9 @@ describe('outbox: 0004 upgrade of a populated kit 0.2 table and per-vessel relay
     const rows = await pool.query<{ id: string; seq: string }>(
       'SELECT id, seq FROM outbox ORDER BY seq',
     );
-    expect(rows.rows.map((row) => row.id)).toEqual(pending);
+    // Numbered in the order the 0.2 relay publishes them, so the kit 0.2 and
+    // 0.3 relays taking turns during a rolling upgrade publish them alike.
+    expect(rows.rows.map((row) => row.id)).toEqual(relayOrder);
     expect(rows.rows.map((row) => Number(row.seq))).toEqual([1, 2, 3, 4]);
     // New rows continue the numbering.
     await enqueue(HEALTHY, 30);
@@ -206,7 +226,7 @@ describe('outbox: 0004 upgrade of a populated kit 0.2 table and per-vessel relay
     }>(
       `SELECT attempts, last_error, next_attempt_at IS NOT NULL AS scheduled
          FROM outbox WHERE id = $1`,
-      [pending[0]],
+      [failing10],
     );
     expect(failed.rows).toEqual([
       {
