@@ -6,6 +6,14 @@ All notable changes to `ais-its-pipeline` are documented in this file. The forma
 
 ## [Unreleased]
 
+### Fixed
+
+- Platform-administrator answers follow spec §5: `GET /api/v2/ingest/status` uses the kit's
+  `@RequirePlatformAdmin()` (OpenAPI `x-required-roles: ["super_admin"]`) and users other than
+  platform administrators posting `POST /api/v2/ingest/ais` get `403 PLATFORM_ADMIN_REQUIRED`
+  instead of the generic `403 FORBIDDEN` (found by the central end-to-end suite). API keys keep
+  `401 INVALID_API_KEY` / `403 INSUFFICIENT_SCOPE`.
+
 ## [0.2.0] - 2026-11-22
 
 Upgrade to `@darmawanweb/ais-its-contracts` 0.4.0 and `@darmawanweb/ais-its-nest` 0.3.0: the

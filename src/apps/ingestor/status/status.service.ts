@@ -1,4 +1,6 @@
 import { ForbiddenError, InjectConfig } from '@darmawanweb/ais-its-nest';
+
+import { PLATFORM_ADMIN_REQUIRED } from '../ingest/ingest.service.js';
 import type { Principal } from '@darmawanweb/ais-its-nest/auth';
 import { Injectable } from '@nestjs/common';
 
@@ -39,11 +41,16 @@ export class StatusService {
     private readonly metrics: IngestMetrics,
   ) {}
 
-  /** @throws {ForbiddenError} `403` unless the principal is a platform administrator */
+  /**
+   * @throws {ForbiddenError} `403 PLATFORM_ADMIN_REQUIRED` unless the principal
+   *   is a platform administrator (the route's `@RequirePlatformAdmin()` refuses
+   *   them first; kept for other callers)
+   */
   status(principal: Principal, now: Date = new Date()): IngestStatus {
     if (!principal.isPlatformAdmin) {
       throw new ForbiddenError(
         'The ingest status is restricted to platform administrators',
+        { code: PLATFORM_ADMIN_REQUIRED },
       );
     }
     return {

@@ -72,14 +72,20 @@ export function messagesOf(
   };
 }
 
+/** Problem code of the platform-administrator routes (spec §5, the kit's guard). */
+export const PLATFORM_ADMIN_REQUIRED = 'PLATFORM_ADMIN_REQUIRED';
+
 /**
- * Users may push reports only as platform administrators (manual testing);
- * machines use API keys with the `ais:ingest` scope, which the guard checks.
+ * Users may push reports only as platform administrators (manual testing),
+ * others get `403 PLATFORM_ADMIN_REQUIRED` like every platform-administrator
+ * route (spec §5); machines use API keys with the `ais:ingest` scope, which
+ * the guard checks.
  */
 export function assertMayIngest(principal: Principal): void {
   if (principal.kind === 'user' && !principal.isPlatformAdmin) {
     throw new ForbiddenError(
       'Only API keys with the ais:ingest scope (or platform administrators) may ingest AIS data',
+      { code: PLATFORM_ADMIN_REQUIRED },
     );
   }
 }
