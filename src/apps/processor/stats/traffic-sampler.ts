@@ -1,4 +1,3 @@
-import { AIS_SOURCES } from '@darmawanweb/ais-its-contracts/domain';
 import { sanitizeError } from '@darmawanweb/ais-its-nest/db';
 import {
   type Counter,
@@ -11,6 +10,7 @@ import {
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 
+import { AIS_FEEDS } from '../../../shared/domain/feeds.js';
 import { StatsRepository } from './stats.repository.js';
 import { ACTIVE_WINDOW_MS } from './stats.service.js';
 
@@ -115,7 +115,7 @@ export class TrafficSampler
       const recorded = await this.repository.sampleMinute({
         minute,
         activeWindowMs: ACTIVE_WINDOW_MS,
-        sources: AIS_SOURCES,
+        sources: AIS_FEEDS,
       });
       outcome = recorded ? 'recorded' : 'exists';
     } catch (error) {

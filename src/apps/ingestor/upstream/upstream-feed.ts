@@ -6,8 +6,14 @@ import { reconnectDelayMs } from './backoff.js';
 /** Event carrying a legacy `TimestampedAisMessage` (be-legacy/src/config/ws.ts). */
 export const UPSTREAM_MESSAGE_EVENT = 'messageFromServer';
 
-/** The upstream feeds (spec §13.2); pushers are the third AIS source. */
-export type UpstreamSource = 'primary' | 'batam';
+/**
+ * The upstream feeds (spec §13.2): the primary server covers all of
+ * Indonesia (the Batam upstream was removed in 0.2.2); pushers are the other
+ * AIS feed.
+ */
+export const UPSTREAM_SOURCES = ['primary'] as const;
+
+export type UpstreamSource = (typeof UPSTREAM_SOURCES)[number];
 
 /** Connection state of a feed. */
 export type UpstreamState =
@@ -50,8 +56,8 @@ export function endpointOf(url: string): string {
 }
 
 /**
- * A socket.io client of one upstream AIS server (legacy `connectSocket` /
- * `batamConnectSocket`: websocket transport, handshake `auth: { token }`,
+ * A socket.io client of one upstream AIS server (legacy `connectSocket`:
+ * websocket transport, handshake `auth: { token }`,
  * event `messageFromServer`). Transport failures reconnect with the
  * client's exponential backoff (min → max, ±50 % jitter); disconnections
  * the client does not retry on its own (server-side disconnect, handshake

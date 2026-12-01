@@ -6,7 +6,7 @@ import {
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 
-import type { IngestorConfig } from '../config.js';
+import { type IngestorConfig, removedVariableWarnings } from '../config.js';
 import { IngestMetrics } from '../ingest/ingest.metrics.js';
 import { IngestService } from '../ingest/ingest.service.js';
 import {
@@ -19,10 +19,7 @@ import {
 const UPSTREAMS: readonly {
   readonly source: UpstreamSource;
   readonly url: (config: IngestorConfig) => string | undefined;
-}[] = [
-  { source: 'primary', url: (config) => config.AIS_PRIMARY_URL },
-  { source: 'batam', url: (config) => config.AIS_BATAM_URL },
-];
+}[] = [{ source: 'primary', url: (config) => config.AIS_PRIMARY_URL }];
 
 /**
  * Connects the configured upstream feeds once the application is up (NATS
@@ -43,6 +40,10 @@ export class UpstreamFeedsService
   ) {}
 
   onApplicationBootstrap(): void {
+    // The validated config drops unknown variables: read the raw environment.
+    for (const warning of removedVariableWarnings(process.env)) {
+      this.logger.warn(warning);
+    }
     for (const { source, url } of UPSTREAMS) {
       const target = url(this.config);
       if (target === undefined) {

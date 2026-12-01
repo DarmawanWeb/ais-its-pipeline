@@ -368,7 +368,6 @@ describe('ingestor: POST /api/v2/ingest/ais and GET /api/v2/ingest/status', () =
     }>();
     expect(status.upstreams.map((u) => [u.source, u.state])).toEqual([
       ['primary', 'disabled'],
-      ['batam', 'disabled'],
     ]);
     expect(status.pushers.connections).toBe(0);
     expect(status.pushers.activity.published).toBeGreaterThanOrEqual(5);

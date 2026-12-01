@@ -1,13 +1,16 @@
-import { AIS_SOURCES } from '@darmawanweb/ais-its-contracts/domain';
 import { ApiProperty } from '@nestjs/swagger';
 
+import { AIS_FEEDS } from '../../../../shared/domain/feeds.js';
 import type { SourceActivity } from '../../ingest/ingest.metrics.js';
-import type { UpstreamFeedStatus } from '../../upstream/upstream-feed.js';
+import {
+  UPSTREAM_SOURCES,
+  type UpstreamFeedStatus,
+} from '../../upstream/upstream-feed.js';
 import type { IngestStatus } from '../status.service.js';
 
 /** Reports received from a feed since the process started. */
 export class SourceActivityDto {
-  @ApiProperty({ enum: AIS_SOURCES })
+  @ApiProperty({ enum: AIS_FEEDS })
   readonly source: string;
 
   @ApiProperty({ description: 'Reports received (every outcome)' })
@@ -60,7 +63,7 @@ export class SourceActivityDto {
 
 /** An upstream socket.io feed. */
 export class UpstreamStatusDto {
-  @ApiProperty({ enum: ['primary', 'batam'] })
+  @ApiProperty({ enum: UPSTREAM_SOURCES })
   readonly source: string;
 
   @ApiProperty({

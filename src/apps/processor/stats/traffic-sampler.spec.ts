@@ -73,7 +73,7 @@ describe('TrafficSampler.sample', () => {
     expect(repository.sampleMinute).toHaveBeenCalledWith({
       minute,
       activeWindowMs: 600_000,
-      sources: ['primary', 'batam', 'pusher'],
+      sources: ['primary', 'pusher'],
     });
     repository.sampleMinute.mockResolvedValueOnce(false);
     expect(await traffic.sample()).toBe('exists');

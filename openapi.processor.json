@@ -644,7 +644,7 @@
   "info": {
     "title": "AIS Maritime Intelligence — AIS ITS Pipeline: processor",
     "description": "AIS processing and query API (spec §13.2): latest positions, tracks (raw / 1-minute), pair tracks and live statistics. AIS data is shared across tenants (`ais:read`; API keys with `ais:read`).",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "contact": {}
   },
   "tags": [
@@ -1030,16 +1030,12 @@
           "primary": {
             "$ref": "#/components/schemas/FeedStatsDto"
           },
-          "batam": {
-            "$ref": "#/components/schemas/FeedStatsDto"
-          },
           "pusher": {
             "$ref": "#/components/schemas/FeedStatsDto"
           }
         },
         "required": [
           "primary",
-          "batam",
           "pusher"
         ]
       },
@@ -1057,7 +1053,12 @@
             "example": 812
           },
           "bySource": {
-            "$ref": "#/components/schemas/BySourceDto"
+            "description": "Per feed the pipeline runs (`primary`, `pusher`). The totals also count positions of the Batam upstream removed in 0.2.2 (`source: batam`), so they can exceed the sum of `bySource` for older data",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BySourceDto"
+              }
+            ]
           },
           "activeWindowMinutes": {
             "type": "number",
@@ -1101,16 +1102,12 @@
           "primary": {
             "$ref": "#/components/schemas/FeedTrafficDto"
           },
-          "batam": {
-            "$ref": "#/components/schemas/FeedTrafficDto"
-          },
           "pusher": {
             "$ref": "#/components/schemas/FeedTrafficDto"
           }
         },
         "required": [
           "primary",
-          "batam",
           "pusher"
         ]
       },
@@ -1138,7 +1135,12 @@
             "example": 1234
           },
           "bySource": {
-            "$ref": "#/components/schemas/TrafficBySourceDto"
+            "description": "Per feed the pipeline runs (`primary`, `pusher`). The totals also count positions of the Batam upstream removed in 0.2.2 (`source: batam`), so they can exceed the sum of `bySource` for older data",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrafficBySourceDto"
+              }
+            ]
           }
         },
         "required": [

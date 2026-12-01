@@ -78,7 +78,7 @@ async function stopUpstream(upstream: FakeUpstream): Promise<void> {
  */
 async function upstreamConnected(
   ingestor: TestIngestor,
-  source: 'primary' | 'batam',
+  source: 'primary',
 ): Promise<boolean> {
   const metrics = await ingestor.app.inject({ url: '/metrics' });
   return metrics.body.includes(
@@ -89,7 +89,7 @@ async function upstreamConnected(
 /** Raw reports of a feed stored since `from`. */
 async function rawReports(
   ingestor: TestIngestor,
-  source: 'primary' | 'batam' | 'pusher',
+  source: 'primary' | 'pusher',
   from: Date,
 ): Promise<AisRawReceivedV1[]> {
   const events = await readEvents(ingestor.app, {
@@ -140,7 +140,8 @@ async function push(socket: Socket, payload: unknown): Promise<PusherAck> {
 describe('ingestor: upstream socket.io feeds and the pusher endpoint', () => {
   let auth: TestAuth;
   let primary: FakeUpstream;
-  let batam: FakeUpstream;
+  /** Where a leftover AIS_BATAM_URL points: the ingestor must never dial it. */
+  let leftover: FakeUpstream;
   let ingestor: TestIngestor;
   const sockets: Socket[] = [];
   const startedAt = new Date();
@@ -148,12 +149,13 @@ describe('ingestor: upstream socket.io feeds and the pusher endpoint', () => {
   beforeAll(async () => {
     auth = await startTestAuth();
     primary = await startUpstream();
-    batam = await startUpstream();
+    leftover = await startUpstream();
     ingestor = await startIngestor(
       auth,
       {
         AIS_PRIMARY_URL: `http://127.0.0.1:${primary.port}`,
-        AIS_BATAM_URL: `http://127.0.0.1:${batam.port}`,
+        // Removed in 0.2.2 (the primary feed covers all of Indonesia): ignored.
+        AIS_BATAM_URL: `http://127.0.0.1:${leftover.port}`,
         AIS_UPSTREAM_TOKEN: UPSTREAM_TOKEN,
         AIS_UPSTREAM_RECONNECT_MIN_MS: '100',
         AIS_UPSTREAM_RECONNECT_MAX_MS: '400',
@@ -163,24 +165,36 @@ describe('ingestor: upstream socket.io feeds and the pusher endpoint', () => {
       { listen: true },
     );
     // Connected as the client sees it, not just the engine.io handshake.
-    await waitFor(
-      async () =>
-        (await upstreamConnected(ingestor, 'primary')) &&
-        (await upstreamConnected(ingestor, 'batam')),
-      { timeoutMs: 10_000 },
-    );
+    await waitFor(async () => await upstreamConnected(ingestor, 'primary'), {
+      timeoutMs: 10_000,
+    });
   });
 
   afterAll(async () => {
     for (const socket of sockets) socket.disconnect();
     await ingestor.app.close();
-    await Promise.all([stopUpstream(primary), stopUpstream(batam)]);
+    await Promise.all([stopUpstream(primary), stopUpstream(leftover)]);
     await auth.close();
   });
 
-  it('connects to both upstreams with the handshake token and the websocket transport', () => {
+  it('connects to the primary upstream with the handshake token and the websocket transport', () => {
     expect(primary.tokens).toEqual([UPSTREAM_TOKEN]);
-    expect(batam.tokens).toEqual([UPSTREAM_TOKEN]);
+  });
+
+  it('runs no Batam upstream any more, even with a leftover AIS_BATAM_URL', async () => {
+    expect(leftover.tokens).toEqual([]);
+    expect(leftover.io.engine.clientsCount).toBe(0);
+    const status = await ingestor.app.inject({
+      url: '/api/v2/ingest/status',
+      headers: await auth.bearer({ roles: ['super_admin'] }),
+    });
+    expect(
+      status
+        .json<{ upstreams: { source: string }[] }>()
+        .upstreams.map((upstream) => upstream.source),
+    ).toEqual(['primary']);
+    const metrics = await ingestor.app.inject({ url: '/metrics' });
+    expect(metrics.body).not.toMatch(/source="batam"/);
   });
 
   it('publishes messageFromServer reports to ais.raw.v1.<source> and drops invalid ones', async () => {
@@ -194,26 +208,15 @@ describe('ingestor: upstream socket.io feeds and the pusher endpoint', () => {
       utc: 12,
       timestamp: new Date(Date.now() - 20_000),
     };
-    const batamFields = {
-      mmsi: '525005152',
-      lat: 1.1,
-      lon: 104,
-      timestamp: new Date(Date.now() - 15_000),
-    };
     primary.io.emit('messageFromServer', legacyMessage(primaryFields));
     primary.io.emit(
       'messageFromServer',
       legacyMessage({ ...primaryFields, lat: 91 }),
     );
     primary.io.emit('messageFromServer', { message: null });
-    batam.io.emit('messageFromServer', legacyMessage(batamFields));
 
     const fromPrimary = await waitFor(async () => {
       const reports = await rawReports(ingestor, 'primary', startedAt);
-      return reports.length > 0 ? reports : null;
-    });
-    const fromBatam = await waitFor(async () => {
-      const reports = await rawReports(ingestor, 'batam', startedAt);
       return reports.length > 0 ? reports : null;
     });
 
@@ -224,9 +227,6 @@ describe('ingestor: upstream socket.io feeds and the pusher endpoint', () => {
         positionTime: positionTimeOf(primaryFields),
         sog: 8.5,
       }),
-    ]);
-    expect(fromBatam).toEqual([
-      expect.objectContaining({ source: 'batam', mmsi: 525005152 }),
     ]);
     const status = await ingestor.app.inject({
       url: '/api/v2/ingest/status',

@@ -1,10 +1,7 @@
-import {
-  AIS_SOURCES,
-  type AisSource,
-} from '@darmawanweb/ais-its-contracts/domain';
 import { MetricsService } from '@darmawanweb/ais-its-nest/metrics';
 import { Injectable } from '@nestjs/common';
 
+import { AIS_FEEDS, type AisFeed } from '../../../shared/domain/feeds.js';
 import { RateWindow } from './rate-window.js';
 
 /** What happened to a received report (`aisits_ais_messages_total{outcome}`). */
@@ -18,7 +15,7 @@ export type IngestOutcome =
 
 /** Counters of one feed since the process started. */
 export interface SourceActivity {
-  readonly source: AisSource;
+  readonly source: AisFeed;
   /** Reports received (every outcome). */
   readonly received: number;
   readonly outcomes: Readonly<Record<IngestOutcome, number>>;
@@ -85,11 +82,11 @@ function instruments(metrics: MetricsService) {
 @Injectable()
 export class IngestMetrics {
   readonly instruments: ReturnType<typeof instruments>;
-  private readonly activity = new Map<AisSource, MutableActivity>();
+  private readonly activity = new Map<AisFeed, MutableActivity>();
 
   constructor(metrics: MetricsService) {
     this.instruments = instruments(metrics);
-    for (const source of AIS_SOURCES) {
+    for (const source of AIS_FEEDS) {
       this.activity.set(source, {
         received: 0,
         outcomes: emptyOutcomes(),
@@ -101,7 +98,7 @@ export class IngestMetrics {
 
   /** Counts `count` reports of `source` received at `now` that ended with `outcome`. */
   count(
-    source: AisSource,
+    source: AisFeed,
     outcome: IngestOutcome,
     count = 1,
     now = new Date(),
@@ -117,12 +114,12 @@ export class IngestMetrics {
   }
 
   /** Counts one rejection reason (the report itself is counted by {@link count}). */
-  rejected(source: AisSource, code: string): void {
+  rejected(source: AisFeed, code: string): void {
     this.instruments.rejections.inc({ source, code });
   }
 
   /** Activity of a feed at `now`. */
-  activityOf(source: AisSource, now = new Date()): SourceActivity {
+  activityOf(source: AisFeed, now = new Date()): SourceActivity {
     const activity = this.activity.get(source);
     return {
       source,

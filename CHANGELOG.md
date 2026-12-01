@@ -6,6 +6,42 @@ All notable changes to `ais-its-pipeline` are documented in this file. The forma
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-01
+
+The Batam AIS upstream is removed: the primary feed now covers all of Indonesia. **Breaking change
+of `GET /api/v2/ais/stats` and `GET /api/v2/ais/stats/series`** (`bySource.batam` is gone; the web
+app is updated with it). **Rolling update from 0.2.1**: no migration, no data is deleted.
+
+### Removed
+
+- The `batam` upstream of the ingestor: `AIS_BATAM_URL` (config, `.env.example`, README), its
+  socket.io client and its entry in `GET /api/v2/ingest/status` (`upstreams[].source` is `primary`
+  only, `UpstreamStatusDto.source` enum `["primary"]`; `SourceActivityDto.source`
+  `["primary", "pusher"]`). A leftover `AIS_BATAM_URL` is ignored and logged as a startup warning
+  (`AIS_BATAM_URL is set but no longer used …`, the value is not logged). The metrics
+  `aisits_ais_upstream_connected` / `aisits_ais_upstream_reconnects_total` and the ingest activity
+  carry no `source="batam"` series any more.
+- `bySource.batam` of `GET /api/v2/ais/stats` (`BySourceDto`) and of every point of
+  `GET /api/v2/ais/stats/series` (`TrafficBySourceDto`): `bySource` lists `primary` and `pusher`.
+  The processor's `TrafficSampler` samples these two feeds only.
+
+### Changed
+
+- The totals of `/ais/stats` (`activeVessels`, `messagesLastMinute`) and of the series points
+  (`messages`, `activeVessels`) add up every source in the database, so minutes sampled before 0.2.2
+  keep their Batam traffic (`traffic_minutes` rows with `source = 'batam'`) and the last minutes
+  of Batam positions still count while they age out. During a rolling update a 0.2.1 processor may
+  still sample a minute with a `batam` row (zero after the feed stopped); it only shows in the
+  totals.
+
+### Kept
+
+- The source value `batam` stays valid for stored data (`@darmawanweb/ais-its-contracts`
+  `AisSource`, the `CHECK` constraints of `positions`, `vessel_latest`, `traffic_minutes`): no
+  destructive migration, historical positions, latest states and tracks recorded from the Batam
+  feed remain readable with `source: 'batam'` (`PositionDto.source` / `VesselLatestDto.source`
+  enums unchanged).
+
 ## [0.2.1] - 2026-11-29
 
 Upgrade to `@darmawanweb/ais-its-contracts` 0.4.1 and `@darmawanweb/ais-its-nest` 0.3.1 (kit
@@ -239,6 +275,7 @@ one repository and image, two processes.
   (`openapi.ingestor.json`, `openapi.processor.json`), Docker image (default command: processor;
   test-only peers of the kit kept out of the production dependencies), CI and release workflows.
 
+[0.2.2]: https://github.com/DarmawanWeb/ais-its-pipeline/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/DarmawanWeb/ais-its-pipeline/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/DarmawanWeb/ais-its-pipeline/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/DarmawanWeb/ais-its-pipeline/releases/tag/v0.1.0

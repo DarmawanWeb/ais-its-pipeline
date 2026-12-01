@@ -1,4 +1,3 @@
-import type { AisSource } from '@darmawanweb/ais-its-contracts/domain';
 import type { AisRawReceivedV1 } from '@darmawanweb/ais-its-contracts/events';
 import {
   ForbiddenError,
@@ -9,6 +8,7 @@ import {
 import type { Principal } from '@darmawanweb/ais-its-nest/auth';
 import { Injectable, Logger } from '@nestjs/common';
 
+import type { AisFeed } from '../../../shared/domain/feeds.js';
 import {
   type AisRejectionCode,
   normalizeAisMessage,
@@ -102,7 +102,7 @@ export class IngestService {
   /** Upstream reports published and not yet acknowledged. */
   private pending = 0;
   /** Last time a publish failure was logged per feed (log flood guard). */
-  private readonly lastFailureLog = new Map<AisSource, number>();
+  private readonly lastFailureLog = new Map<AisFeed, number>();
 
   constructor(
     private readonly publisher: RawReportPublisher,
@@ -132,7 +132,7 @@ export class IngestService {
    */
   async ingestBatch(
     payload: unknown,
-    source: AisSource,
+    source: AisFeed,
     receivedAt: Date = new Date(),
   ): Promise<IngestResult> {
     const batch = messagesOf(payload);
@@ -182,7 +182,7 @@ export class IngestService {
    */
   ingestStreamed(
     message: unknown,
-    source: AisSource,
+    source: AisFeed,
     receivedAt = new Date(),
   ): void {
     const { reports } = this.normalize([message], source, receivedAt);
@@ -222,13 +222,13 @@ export class IngestService {
   }
 
   /** Reports a feed's rejected batch (rate limit) in the metrics. */
-  countRateLimited(source: AisSource, count: number): void {
+  countRateLimited(source: AisFeed, count: number): void {
     this.metrics.count(source, 'rate_limited', count);
   }
 
   private normalize(
     messages: readonly unknown[],
-    source: AisSource,
+    source: AisFeed,
     receivedAt: Date,
   ): { reports: AisRawReceivedV1[]; errors: IngestError[] } {
     const reports: AisRawReceivedV1[] = [];
@@ -256,7 +256,7 @@ export class IngestService {
     return { reports, errors };
   }
 
-  private logFailure(source: AisSource, error: unknown): void {
+  private logFailure(source: AisFeed, error: unknown): void {
     const now = Date.now();
     if (now - (this.lastFailureLog.get(source) ?? 0) < 10_000) return;
     this.lastFailureLog.set(source, now);

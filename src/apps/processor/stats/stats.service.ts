@@ -1,9 +1,7 @@
-import {
-  AIS_SOURCES,
-  type AisSource,
-} from '@darmawanweb/ais-its-contracts/domain';
+import type { AisSource } from '@darmawanweb/ais-its-contracts/domain';
 import { Injectable } from '@nestjs/common';
 
+import type { AisFeed } from '../../../shared/domain/feeds.js';
 import { StatsRepository, type TrafficBucketRow } from './stats.repository.js';
 
 /** A vessel is active when its latest position is at most this old. */
@@ -50,7 +48,8 @@ export interface FeedStats {
 export interface AisStats extends FeedStats {
   readonly at: Date;
   readonly activeWindowMinutes: number;
-  readonly bySource: Readonly<Record<AisSource, FeedStats>>;
+  /** Per feed run by the pipeline (the totals also count rows of former feeds). */
+  readonly bySource: Readonly<Record<AisFeed, FeedStats>>;
 }
 
 /** Counters of one feed (or of all of them) in a series bucket. */
@@ -67,7 +66,8 @@ export interface TrafficPoint extends FeedTraffic {
   readonly at: Date;
   /** Sampled minutes in the bucket (fewer than the bucket's minutes: a gap). */
   readonly samples: number;
-  readonly bySource: Readonly<Record<AisSource, FeedTraffic>>;
+  /** Per feed run by the pipeline (the totals also count rows of former feeds). */
+  readonly bySource: Readonly<Record<AisFeed, FeedTraffic>>;
 }
 
 /** `GET /ais/stats/series`. */
@@ -110,19 +110,19 @@ export function trafficPoints(
           ? NO_TRAFFIC
           : { messages: row.messages, activeVessels: row.activeVessels };
       };
-      // Every feed, also those without traffic (a new AisSource fails to compile here).
-      const bySource: Record<AisSource, FeedTraffic> = {
+      // Every feed, also those without traffic (a new AisFeed fails to compile here).
+      const bySource: Record<AisFeed, FeedTraffic> = {
         primary: feed('primary'),
-        batam: feed('batam'),
         pusher: feed('pusher'),
       };
-      const total = (pick: (traffic: FeedTraffic) => number): number =>
-        AIS_SOURCES.reduce((sum, source) => sum + pick(bySource[source]), 0);
+      // Totals over every row: buckets sampled before 0.2.2 also hold `batam` rows.
+      const total = (pick: (row: TrafficBucketRow) => number): number =>
+        feeds.reduce((sum, row) => sum + pick(row), 0);
       return {
         at: new Date(at),
         samples: Math.max(...feeds.map((row) => row.samples)),
-        messages: total((traffic) => traffic.messages),
-        activeVessels: total((traffic) => traffic.activeVessels),
+        messages: total((row) => row.messages),
+        activeVessels: total((row) => row.activeVessels),
         bySource,
       };
     });
@@ -146,19 +146,19 @@ export class StatsService {
       activeVessels: active.get(source) ?? 0,
       messagesLastMinute: recorded.get(source) ?? 0,
     });
-    // Every feed, also those without traffic (a new AisSource fails to compile here).
-    const bySource: Record<AisSource, FeedStats> = {
+    // Every feed, also those without traffic (a new AisFeed fails to compile here).
+    const bySource: Record<AisFeed, FeedStats> = {
       primary: feed('primary'),
-      batam: feed('batam'),
       pusher: feed('pusher'),
     };
-    const total = (pick: (stats: FeedStats) => number): number =>
-      AIS_SOURCES.reduce((sum, source) => sum + pick(bySource[source]), 0);
+    // Totals over every source in the database (also positions of former feeds).
+    const total = (counts: ReadonlyMap<AisSource, number>): number =>
+      [...counts.values()].reduce((sum, count) => sum + count, 0);
     return {
       at: now,
       activeWindowMinutes: ACTIVE_WINDOW_MS / 60_000,
-      activeVessels: total((stats) => stats.activeVessels),
-      messagesLastMinute: total((stats) => stats.messagesLastMinute),
+      activeVessels: total(active),
+      messagesLastMinute: total(recorded),
       bySource,
     };
   }

@@ -1,6 +1,6 @@
 {
   "name": "ais-its-pipeline",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "AIS ingestion (upstream socket.io feeds, pushers, REST) and processing (positions, latest state, tracks) for AIS Maritime Intelligence",
   "displayName": "AIS ITS Pipeline",

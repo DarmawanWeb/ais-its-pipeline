@@ -51,14 +51,10 @@ export class TrafficBySourceDto {
   readonly primary: FeedTrafficDto;
 
   @ApiProperty({ type: FeedTrafficDto })
-  readonly batam: FeedTrafficDto;
-
-  @ApiProperty({ type: FeedTrafficDto })
   readonly pusher: FeedTrafficDto;
 
   constructor(bySource: TrafficPoint['bySource']) {
     this.primary = new FeedTrafficDto(bySource.primary);
-    this.batam = new FeedTrafficDto(bySource.batam);
     this.pusher = new FeedTrafficDto(bySource.pusher);
   }
 }
@@ -89,7 +85,11 @@ export class TrafficPointDto {
   })
   readonly activeVessels: number;
 
-  @ApiProperty({ type: TrafficBySourceDto })
+  @ApiProperty({
+    type: TrafficBySourceDto,
+    description:
+      'Per feed the pipeline runs (`primary`, `pusher`). The totals also count positions of the Batam upstream removed in 0.2.2 (`source: batam`), so they can exceed the sum of `bySource` for older data',
+  })
   readonly bySource: TrafficBySourceDto;
 
   constructor(point: TrafficPoint) {

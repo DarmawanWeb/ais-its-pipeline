@@ -27,9 +27,7 @@ export const ingestorConfigSchema = defineConfig({
   PORT: envInteger(0, 65_535).default(SERVICE.ingestor.port),
   /** Primary upstream socket.io server (legacy `websocket.url`). */
   AIS_PRIMARY_URL: envUrl(UPSTREAM_PROTOCOLS).optional(),
-  /** Batam upstream socket.io server (legacy `websocket.batam_url`). */
-  AIS_BATAM_URL: envUrl(UPSTREAM_PROTOCOLS).optional(),
-  /** Handshake `auth.token` sent to both upstreams. */
+  /** Handshake `auth.token` sent to the upstream. */
   AIS_UPSTREAM_TOKEN: z.string().min(1).optional(),
   /** First reconnection delay of an upstream, ms (doubles up to the maximum, ±50 % jitter). */
   AIS_UPSTREAM_RECONNECT_MIN_MS: envInteger(100, 600_000).default(1000),
@@ -66,3 +64,25 @@ export const ingestorConfigSchema = defineConfig({
 
 /** Validated ingestor configuration. */
 export type IngestorConfig = AppConfig<typeof ingestorConfigSchema>;
+
+/**
+ * Variables of earlier releases that no longer do anything, with the reason.
+ * The schema ignores unknown variables, so the ingestor warns at startup when
+ * one is still set instead of silently dropping it.
+ */
+export const REMOVED_VARIABLES: Readonly<Record<string, string>> = {
+  AIS_BATAM_URL:
+    'the Batam upstream was removed in 0.2.2; the primary feed (AIS_PRIMARY_URL) covers all of Indonesia',
+};
+
+/** One warning per removed variable that is set to a non-empty value. */
+export function removedVariableWarnings(
+  env: Readonly<Record<string, string | undefined>>,
+): string[] {
+  return Object.entries(REMOVED_VARIABLES)
+    .filter(([name]) => (env[name] ?? '').trim() !== '')
+    .map(
+      ([name, reason]) =>
+        `${name} is set but no longer used (${reason}); remove it from the environment`,
+    );
+}

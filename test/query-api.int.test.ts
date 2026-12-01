@@ -487,10 +487,14 @@ describe('processor: AIS query API', () => {
       activeWindowMinutes: 10,
       bySource: {
         primary: { activeVessels: 0, messagesLastMinute: 0 },
-        batam: { activeVessels: 0, messagesLastMinute: 0 },
         pusher: { activeVessels: 2, messagesLastMinute: 2 },
       },
     });
+    // The Batam upstream was removed in 0.2.2: no counters for it any more.
+    expect(Object.keys(stats.bySource as object)).toEqual([
+      'primary',
+      'pusher',
+    ]);
   });
 
   it('GET /ais/stats/series: the sampled history of /ais/stats per minute and in 5-minute buckets, by feed', async () => {
@@ -542,9 +546,14 @@ describe('processor: AIS query API', () => {
     ).toEqual(minutes.map((minute) => [minute.toISOString(), 1, 4, 2]));
     expect(series.points[0]?.bySource).toEqual({
       primary: { messages: 0, activeVessels: 0 },
-      batam: { messages: 0, activeVessels: 0 },
       pusher: { messages: 4, activeVessels: 2 },
     });
+    // The sampler no longer writes rows for the removed Batam upstream.
+    const { rows: feeds } = await processor.pool.query<{ source: string }>(
+      'SELECT DISTINCT source FROM traffic_minutes WHERE minute = ANY($1::timestamptz[]) ORDER BY source',
+      [minutes.map((minute) => minute.toISOString())],
+    );
+    expect(feeds.map((feed) => feed.source)).toEqual(['primary', 'pusher']);
 
     const coarse = (
       await get(`/api/v2/ais/stats/series?from=${from}&to=${to}&bucket=5m`)
@@ -576,6 +585,42 @@ describe('processor: AIS query API', () => {
       (await get(`/api/v2/ais/stats/series?from=${twoDaysAgo}&bucket=5m`))
         .statusCode,
     ).toBe(200);
+  });
+
+  it('GET /ais/stats/series: minutes sampled before 0.2.2 keep their Batam traffic in the totals', async () => {
+    // History of the removed Batam upstream stays in traffic_minutes (no
+    // destructive migration): it counts in the totals, not in bySource.
+    const minute = new Date(
+      Math.floor((now - 3 * 3_600_000) / 60_000) * 60_000,
+    ).toISOString();
+    await processor.pool.query(
+      `INSERT INTO traffic_minutes (minute, source, messages, active_vessels)
+       VALUES ($1, 'primary', 5, 1), ($1, 'batam', 30, 7)`,
+      [minute],
+    );
+    const to = new Date(Date.parse(minute) + 60_000).toISOString();
+    const series = (
+      await get(`/api/v2/ais/stats/series?from=${minute}&to=${to}`)
+    ).json<{
+      points: {
+        at: string;
+        messages: number;
+        activeVessels: number;
+        bySource: Record<string, unknown>;
+      }[];
+    }>();
+    expect(series.points).toEqual([
+      {
+        at: minute,
+        samples: 1,
+        messages: 35,
+        activeVessels: 8,
+        bySource: {
+          primary: { messages: 5, activeVessels: 1 },
+          pusher: { messages: 0, activeVessels: 0 },
+        },
+      },
+    ]);
   });
 
   it('GET /ais/methodology: the catalog methods this repository implements', async () => {

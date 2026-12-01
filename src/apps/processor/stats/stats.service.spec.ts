@@ -37,7 +37,9 @@ describe('bucketStart', () => {
 });
 
 describe('trafficPoints', () => {
-  it('adds the feeds of each bucket up, in time order, with zeros for feeds without a row', () => {
+  it('adds the rows of each bucket up, in time order, with zeros for feeds without a row', () => {
+    // Buckets sampled before 0.2.2 may hold rows of the removed Batam upstream:
+    // they count in the totals, bySource lists the feeds the pipeline runs.
     const points = trafficPoints([
       row(5, 'pusher', 7, 3, 5),
       row(0, 'primary', 100, 40, 4),
@@ -51,7 +53,6 @@ describe('trafficPoints', () => {
         activeVessels: 50,
         bySource: {
           primary: { messages: 100, activeVessels: 40 },
-          batam: { messages: 20, activeVessels: 10 },
           pusher: { messages: 0, activeVessels: 0 },
         },
       },
@@ -62,7 +63,6 @@ describe('trafficPoints', () => {
         activeVessels: 3,
         bySource: {
           primary: { messages: 0, activeVessels: 0 },
-          batam: { messages: 0, activeVessels: 0 },
           pusher: { messages: 7, activeVessels: 3 },
         },
       },
@@ -71,6 +71,42 @@ describe('trafficPoints', () => {
 
   it('is empty without samples', () => {
     expect(trafficPoints([])).toEqual([]);
+  });
+});
+
+describe('StatsService.stats', () => {
+  it('reports the primary and pusher feeds; totals count every source in the database', async () => {
+    const now = at(30);
+    const repository = {
+      activeVessels: vi.fn(() =>
+        Promise.resolve(
+          new Map([
+            ['primary', 40],
+            ['pusher', 2],
+            // Latest positions of the former Batam upstream still in the window.
+            ['batam', 3],
+          ] as const),
+        ),
+      ),
+      recordedPositions: vi.fn(() =>
+        Promise.resolve(new Map([['primary', 120]] as const)),
+      ),
+    };
+    const stats = await new StatsService(
+      repository as unknown as StatsRepository,
+    ).stats(now);
+    expect(repository.activeVessels).toHaveBeenCalledWith(at(20));
+    expect(repository.recordedPositions).toHaveBeenCalledWith(at(29));
+    expect(stats).toEqual({
+      at: now,
+      activeWindowMinutes: 10,
+      activeVessels: 45,
+      messagesLastMinute: 120,
+      bySource: {
+        primary: { activeVessels: 40, messagesLastMinute: 120 },
+        pusher: { activeVessels: 2, messagesLastMinute: 0 },
+      },
+    });
   });
 });
 

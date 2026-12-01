@@ -27,14 +27,10 @@ export class BySourceDto {
   readonly primary: FeedStatsDto;
 
   @ApiProperty({ type: FeedStatsDto })
-  readonly batam: FeedStatsDto;
-
-  @ApiProperty({ type: FeedStatsDto })
   readonly pusher: FeedStatsDto;
 
   constructor(bySource: AisStats['bySource']) {
     this.primary = new FeedStatsDto(bySource.primary);
-    this.batam = new FeedStatsDto(bySource.batam);
     this.pusher = new FeedStatsDto(bySource.pusher);
   }
 }
@@ -53,7 +49,11 @@ export class AisStatsDto {
   })
   readonly messagesLastMinute: number;
 
-  @ApiProperty({ type: BySourceDto })
+  @ApiProperty({
+    type: BySourceDto,
+    description:
+      'Per feed the pipeline runs (`primary`, `pusher`). The totals also count positions of the Batam upstream removed in 0.2.2 (`source: batam`), so they can exceed the sum of `bySource` for older data',
+  })
   readonly bySource: BySourceDto;
 
   @ApiProperty({ example: 10 })
